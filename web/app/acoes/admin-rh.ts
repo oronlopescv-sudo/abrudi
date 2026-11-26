@@ -6,16 +6,18 @@ import {
   apagarDocumento as apagarDocumentoBd,
   apagarRecibo as apagarReciboBd,
   apagarRegisto,
+  calcularLiquido,
   criarTipoFalta,
+  gerarRecibo as gerarReciboBd,
   marcarEmailRecibo,
   publicarDocumento as publicarDocumentoBd,
-  publicarRecibo as publicarReciboBd,
   registarComunicado,
   registarFaltas,
   tiposFalta,
 } from "@/lib/dados/rh";
 import { colaboradoresAtivos, contaPorId } from "@/lib/dados/utilizadores";
 import { auditar } from "@/lib/dados/auditoria";
+import { q } from "@/lib/db";
 import { guardarFicheiro, lerUpload } from "@/lib/ficheiros";
 import { enviarEmail, enviarLote, explicarFalha } from "@/lib/mail";
 import { emailComunicado, emailNovoDocumento, emailNovoRecibo } from "@/lib/emails";
@@ -25,6 +27,7 @@ import { eColaborador } from "@/lib/permissoes";
 import { dataValida, inteiro, marcado, texto, textoOuNull, type EstadoAcao } from "@/lib/formulario";
 import { mesAno } from "@/lib/formatos";
 import { ERROS } from "@/lib/textos";
+import { gerarPdfSalario } from "@/lib/pdf-salario";
 
 const SEM_PERMISSAO = { ok: false, mensagem: ERROS.permissao };
 
@@ -122,15 +125,72 @@ export async function publicarRecibo(_prev: EstadoAcao, fd: FormData): Promise<E
   if (!alvo) return { ok: false, mensagem: "Escolha o funcionário." };
   const mes = texto(fd, "mes", 7);
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return { ok: false, mensagem: "Indique o período (mês e ano)." };
-  const pdf = await lerUpload(fd.get("ficheiro"), "pdf");
-  if (!pdf.ok) return { ok: false, mensagem: pdf.erro };
-  if (!pdf.ficheiro) return { ok: false, mensagem: "Escolha o PDF da folha de salário." };
+
+  // Validar e recuperar dados de salário
+  const bruto_cve = (inteiro(fd, "bruto") || 0) * 100;
+  if (bruto_cve <= 0) return { ok: false, mensagem: "Indique o salário bruto." };
+
+  const horas_normais = parseFloat(texto(fd, "horas_normais", 10)) || 0;
+  const horas_extraordinarias = parseFloat(texto(fd, "horas_extraordinarias", 10)) || 0;
+  const premios_cve = (inteiro(fd, "premios") || 0) * 100;
+  const subsidios_cve = (inteiro(fd, "subsidios") || 0) * 100;
+  const cotizacoes_cve = (inteiro(fd, "cotizacoes") || 0) * 100;
+  const retencao_fonte_cve = (inteiro(fd, "retencao_fonte") || 0) * 100;
+  const outro_desconto_cve = (inteiro(fd, "outro_desconto") || 0) * 100;
+  const outro_desconto_descricao = textoOuNull(fd, "outro_desconto_descricao", 100);
+
+  const dados = {
+    bruto_cve,
+    horas_normais,
+    horas_extraordinarias,
+    premios_cve,
+    subsidios_cve,
+    cotizacoes_cve,
+    retencao_fonte_cve,
+    outro_desconto_cve,
+    outro_desconto_descricao,
+    liquido_cve: calcularLiquido({
+      bruto_cve,
+      horas_normais,
+      horas_extraordinarias,
+      premios_cve,
+      subsidios_cve,
+      cotizacoes_cve,
+      retencao_fonte_cve,
+      outro_desconto_cve,
+      outro_desconto_descricao,
+    }),
+  };
+
   let mensagem: string;
   try {
-    const ficheiroId = await guardarFicheiro(pdf.ficheiro, true, u.id);
-    const r = await publicarReciboBd({ utilizadorId: alvo.id, mes, ficheiroId, notas: textoOuNull(fd, "notas", 2000), porUid: u.id });
-    await auditar(u.id, "recibo.publicar", "recibo", r.id, { utilizador: alvo.id, mes, faltas: r.faltas.length }, await ipDoPedido());
-    mensagem = `Folha de ${mesAno(mes)} publicada para ${alvo.nome} (${r.faltas.length} registo(s) de falta no quadro).`;
+    // Gerar o PDF
+    const pdfBytes = await gerarPdfSalario({
+      nomeEmpresa: "ABRUDI LDA",
+      funcionario: {
+        nome: alvo.nome,
+        cargo: alvo.cargo || "Colaborador",
+        numero_id: String(alvo.id),
+      },
+      periodo: mes,
+      dados,
+      faltas: [], // será preenchido em reciboPorId
+      notas: textoOuNull(fd, "notas", 2000),
+    });
+
+    // Guardar o PDF gerado
+    const ficheiro = { data: pdfBytes, name: `Recibo_${alvo.id}_${mes}.pdf`, type: "application/pdf", size: pdfBytes.length };
+    const ficheiroId = await guardarFicheiro(ficheiro as any, true, u.id);
+
+    // Guardar recibo com dados de cálculo
+    const r = await gerarReciboBd({ utilizadorId: alvo.id, mes, dados, notas: textoOuNull(fd, "notas", 2000), porUid: u.id });
+
+    // Atualizar com o ID do ficheiro
+    await q("UPDATE recibos SET ficheiro_id = $1 WHERE id = $2", [ficheiroId, r.id]);
+
+    await auditar(u.id, "recibo.publicar", "recibo", r.id, { utilizador: alvo.id, mes, faltas: r.faltas.length, gerado: true }, await ipDoPedido());
+    mensagem = `Folha de ${mesAno(mes)} gerada e publicada para ${alvo.nome} (${r.faltas.length} registo(s) de falta).`;
+
     if (marcado(fd, "notificar")) {
       const envio = await enviarEmail(emailNovoRecibo(await urlBase(), alvo.email, alvo.nome, mes), "recibo");
       await marcarEmailRecibo(r.id, envio.ok ? "aceite" : "falhado");

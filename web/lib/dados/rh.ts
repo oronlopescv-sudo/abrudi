@@ -102,17 +102,41 @@ export async function anexoDeFalta(ficheiroId: number) {
 
 export type FaltaNoRecibo = { data: string; tipo: string; dias: number };
 
+export type DadosSalario = {
+  bruto_cve: number;
+  horas_normais: number;
+  horas_extraordinarias: number;
+  premios_cve: number;
+  subsidios_cve: number;
+  cotizacoes_cve: number;
+  retencao_fonte_cve: number;
+  outro_desconto_cve: number;
+  outro_desconto_descricao: string | null;
+};
+
 export type Recibo = {
   id: number;
   utilizador_id: number;
   nome: string;
   periodo: string;
-  ficheiro_id: number;
+  ficheiro_id: number | null;
   faltas: FaltaNoRecibo[];
   notas: string | null;
   publicado_em: Date;
   publicado_por_nome: string | null;
   email_estado: string | null;
+  bruto_cve: number | null;
+  horas_normais: number | null;
+  horas_extraordinarias: number | null;
+  premios_cve: number | null;
+  subsidios_cve: number | null;
+  cotizacoes_cve: number | null;
+  retencao_fonte_cve: number | null;
+  outro_desconto_cve: number | null;
+  outro_desconto_descricao: string | null;
+  liquido_cve: number | null;
+  gerado_automatico: boolean;
+  versao_pdf: number;
 };
 
 /** Fotografia das faltas do mês, guardada com a folha (não muda depois da publicação). */
@@ -136,7 +160,9 @@ export async function marcarEmailRecibo(id: number, estado: string) {
 }
 
 const COLUNAS_RECIBO = `r.id, r.utilizador_id, u.nome, to_char(r.periodo, 'YYYY-MM') AS periodo, r.ficheiro_id, r.faltas, r.notas,
-  r.publicado_em, p.nome AS publicado_por_nome, r.email_estado`;
+  r.publicado_em, p.nome AS publicado_por_nome, r.email_estado, r.bruto_cve, r.horas_normais, r.horas_extraordinarias,
+  r.premios_cve, r.subsidios_cve, r.cotizacoes_cve, r.retencao_fonte_cve, r.outro_desconto_cve, r.outro_desconto_descricao,
+  r.liquido_cve, r.gerado_automatico, r.versao_pdf`;
 
 export async function recibosDe(utilizadorId: number): Promise<Recibo[]> {
   return q<Recibo>(
@@ -161,10 +187,57 @@ export async function reciboPorFicheiro(ficheiroId: number) {
   return q1<{ id: number; utilizador_id: number }>("SELECT id, utilizador_id FROM recibos WHERE ficheiro_id = $1", [ficheiroId]);
 }
 
+/** Calcula o salário líquido a partir dos dados de entrada. */
+export function calcularLiquido(dados: DadosSalario): number {
+  const total_descontos = dados.cotizacoes_cve + dados.retencao_fonte_cve + dados.outro_desconto_cve;
+  const liquido = dados.bruto_cve + dados.premios_cve + dados.subsidios_cve - total_descontos;
+  return Math.max(0, liquido);
+}
+
+/** Gera novo recibo com cálculos automáticos. */
+export async function gerarRecibo(r: {
+  utilizadorId: number;
+  mes: string;
+  dados: DadosSalario;
+  notas: string | null;
+  porUid: number;
+}): Promise<{ id: number; faltas: FaltaNoRecibo[] }> {
+  const faltas = await quadroDeFaltas(r.utilizadorId, r.mes);
+  const liquido = calcularLiquido(r.dados);
+
+  const novo = await q1<{ id: number }>(
+    `INSERT INTO recibos (utilizador_id, periodo, faltas, notas, publicado_por,
+      bruto_cve, horas_normais, horas_extraordinarias, premios_cve, subsidios_cve,
+      cotizacoes_cve, retencao_fonte_cve, outro_desconto_cve, outro_desconto_descricao,
+      liquido_cve, gerado_automatico)
+     VALUES ($1, $2::date, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, true)
+     RETURNING id`,
+    [
+      r.utilizadorId, `${r.mes}-01`, JSON.stringify(faltas), r.notas, r.porUid,
+      r.dados.bruto_cve, r.dados.horas_normais, r.dados.horas_extraordinarias,
+      r.dados.premios_cve, r.dados.subsidios_cve, r.dados.cotizacoes_cve,
+      r.dados.retencao_fonte_cve, r.dados.outro_desconto_cve, r.dados.outro_desconto_descricao,
+      liquido
+    ]
+  );
+
+  return { id: novo!.id, faltas };
+}
+
+/** Recupera um recibo específico com todos os dados. */
+export async function reciboPorId(id: number): Promise<Recibo | null> {
+  return q1<Recibo>(
+    `SELECT ${COLUNAS_RECIBO} FROM recibos r JOIN utilizadores u ON u.id = r.utilizador_id
+       LEFT JOIN utilizadores p ON p.id = r.publicado_por
+      WHERE r.id = $1`,
+    [id]
+  );
+}
+
 export async function apagarRecibo(id: number) {
   await tx(async (c) => {
-    const r = await q1<{ ficheiro_id: number }>("DELETE FROM recibos WHERE id = $1 RETURNING ficheiro_id", [id], c);
-    if (r) await apagarFicheiro(r.ficheiro_id, c);
+    const r = await q1<{ ficheiro_id: number | null }>("DELETE FROM recibos WHERE id = $1 RETURNING ficheiro_id", [id], c);
+    if (r && r.ficheiro_id) await apagarFicheiro(r.ficheiro_id, c);
   });
 }
 

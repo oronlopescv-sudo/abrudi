@@ -19,7 +19,11 @@ export default async function Recibos() {
             <li key={r.id} className="cartao recibo" data-recibo={r.periodo}>
               <div className="cartao__topo">
                 <h2>{mesAno(r.periodo)}</h2>
-                <a className="btn btn--primary btn--pequeno" href={linkTemporario(r.ficheiro_id, u.id)} target="_blank" rel="noopener noreferrer"><Icon name="download" /> Abrir PDF</a>
+                {r.ficheiro_id ? (
+                  <a className="btn btn--primary btn--pequeno" href={linkTemporario(r.ficheiro_id, u.id)} target="_blank" rel="noopener noreferrer"><Icon name="download" /> Abrir PDF</a>
+                ) : (
+                  <span className="btn btn--pequeno" style={{ cursor: "not-allowed", opacity: "0.5" }}>PDF não disponível</span>
+                )}
               </div>
               <p className="campo__ajuda">Disponibilizada em {dataHora(r.publicado_em)}.</p>
               <h3 className="subtitulo">Quadro de faltas do período</h3>
