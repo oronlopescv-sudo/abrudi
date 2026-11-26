@@ -8,6 +8,8 @@ const js   = fs.readFileSync(path.join(__dirname, 'site/assets/js/site.js'), 'ut
 
 // Create DOM
 const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only', resources: 'usable' });
+// O jsdom não implementa scrollIntoView (usado no handler da pesquisa)
+dom.window.HTMLElement.prototype.scrollIntoView = () => {};
 // Inject site script
 dom.window.eval(js);
 

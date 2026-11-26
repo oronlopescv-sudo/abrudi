@@ -2,7 +2,7 @@
 
 ## Materiais de Construção
 
-> **Objetivo:** desenvolver uma plataforma empresarial completa para a ABRUDI – Materiais de Construção, com website público, catálogo e encomendas online, portal de clientes, portal de funcionários e painel de administração. A plataforma deve ser totalmente funcional, segura, bilingue (português e francês) e adaptável a telemóveis, tablets e computadores.
+> **Objetivo:** desenvolver uma plataforma empresarial completa para a ABRUDI – Materiais de Construção, com website público, catálogo e encomendas online, portal de clientes, portal de funcionários e painel de administração. A plataforma deve ser totalmente funcional, segura, apenas em português (sem seletor de idioma) e adaptável a telemóveis, tablets e computadores.
 
 ---
 
@@ -67,7 +67,6 @@ Todos os módulos partilham a mesma base de dados, autenticação e sistema de p
 
 - Cabeçalho com logótipo ABRUDI (versão positiva).
 - Menu: Início, Empresa, Produtos, Serviços, Encomendas, Contactos.
-- Seletor de idioma (português e francês).
 - Acesso à conta e ao carrinho, com contador de itens.
 - Campo de pesquisa de produtos.
 - Banner principal com imagem de construção e mensagem institucional.
@@ -368,16 +367,15 @@ Não criar uma versão móvel apenas decorativa: todas as ações devem funciona
 
 ## 13. Idiomas e acessibilidade
 
-Disponibilizar inicialmente:
+A plataforma é apenas em português (Portugal):
 
 - Português (Portugal).
-- Francês.
+- Sem seletor de idioma.
 
 Regras:
 
-- Preparar a arquitetura para adicionar outros idiomas, com textos em ficheiros de tradução e não no código.
-- Não misturar idiomas na mesma página.
-- Permitir escolher o idioma e manter a preferência do utilizador.
+- Preparar a arquitetura para um futuro idioma adicional, com textos em ficheiros de tradução e não no código.
+- Sem conteúdo noutra língua na mesma página.
 - Traduzir também emails, mensagens de erro e documentos gerados.
 
 Acessibilidade:
@@ -500,7 +498,7 @@ Pendentes:
 8. Logótipo em SVG e cores oficiais (ver `LOGO-GUIDELINES.md`, secção 8).
 9. Domínio para o website e para o envio de emails.
 10. Responsável pelo RGPD e pela política de retenção de dados.
-11. Idiomas necessários além de português e francês, se existirem.
+11. Idiomas necessários além do português, se existirem.
 12. Tipos de falta ou ausência (justificada, injustificada, férias, baixa médica, outras) e regras de desconto no salário, de acordo com a legislação laboral de Cabo Verde e o contrato de trabalho.
 13. Se a folha de pagamento é gerada pela plataforma ou carregada em PDF pelo RH. O quadro de faltas aparece nas duas opções, mas o formato depende desta decisão.
 14. Feriados e dias de trabalho, para o calendário distinguir dias úteis de feriados.

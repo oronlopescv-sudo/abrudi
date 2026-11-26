@@ -17,5 +17,8 @@
   "bugs": {
     "url": "https://github.com/oronlopescv-sudo/abrudi/issues"
   },
-  "homepage": "https://github.com/oronlopescv-sudo/abrudi#readme"
+  "homepage": "https://github.com/oronlopescv-sudo/abrudi#readme",
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  }
 }

@@ -74,13 +74,6 @@ ul { padding: 0; list-style: none; }
 .topbar__contacts li { display: flex; align-items: center; gap: 8px; }
 .topbar__contacts .ico { width: 15px; height: 15px; }
 .topbar__right { display: flex; align-items: center; gap: 12px; }
-.langs { display: flex; gap: 6px; }
-.lang {
-  width: 24px; height: 17px; padding: 0; border: 0; border-radius: 2px;
-  background: none; cursor: pointer; opacity: 0.65; overflow: hidden;
-}
-.lang svg { display: block; width: 100%; height: 100%; }
-.lang[aria-pressed="true"], .lang.is-active { opacity: 1; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
 .topbar__link { color: #fff; text-decoration: none; font-weight: 500; }
 .topbar__link:hover { text-decoration: underline; }
 .topbar__sep { opacity: 0.6; }
