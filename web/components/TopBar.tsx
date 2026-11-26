@@ -1,18 +1,53 @@
+import Link from "next/link";
 import { Icon } from "./Icons";
+import { sair } from "@/app/acoes/sessao";
+import { linkTelefone, type Definicoes } from "@/lib/dados/definicoes";
 
-export default function TopBar() {
+type Props = { defs: Definicoes; utilizador: { nome: string; area: string } | null };
+
+export default function TopBar({ defs, utilizador }: Props) {
+  const tel = linkTelefone(defs.telefone);
   return (
     <div className="topbar">
       <div className="container topbar__inner">
         <ul className="topbar__contacts">
-          <li><Icon name="phone" /><span>Telefone a confirmar</span></li>
-          <li><Icon name="mail" /><span>Email a confirmar</span></li>
-          <li><Icon name="pin" /><span>Vila Nova, Mindelo, São Vicente – Cabo Verde</span></li>
+          {defs.telefone && (
+            <li>
+              <Icon name="phone" />
+              {tel ? <a href={tel}>{defs.telefone}</a> : <span>{defs.telefone}</span>}
+            </li>
+          )}
+          {defs.email && (
+            <li>
+              <Icon name="mail" />
+              <a href={`mailto:${defs.email}`}>{defs.email}</a>
+            </li>
+          )}
+          {defs.morada && (
+            <li>
+              <Icon name="pin" />
+              <span>{defs.morada}</span>
+            </li>
+          )}
         </ul>
         <div className="topbar__right">
-          <a className="topbar__link" href="#">Entrar</a>
-          <span className="topbar__sep" aria-hidden="true">|</span>
-          <a className="topbar__link" href="#">Registar</a>
+          {utilizador ? (
+            <>
+              <Link className="topbar__link" href={utilizador.area}>
+                Olá, {utilizador.nome.split(" ")[0]}
+              </Link>
+              <span className="topbar__sep" aria-hidden="true">|</span>
+              <form action={sair}>
+                <button className="topbar__link topbar__botao" type="submit">Sair</button>
+              </form>
+            </>
+          ) : (
+            <>
+              <Link className="topbar__link" href="/entrar">Entrar</Link>
+              <span className="topbar__sep" aria-hidden="true">|</span>
+              <Link className="topbar__link" href="/registar">Registar</Link>
+            </>
+          )}
         </div>
       </div>
     </div>

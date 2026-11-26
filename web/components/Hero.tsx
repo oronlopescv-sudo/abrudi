@@ -1,18 +1,12 @@
 import Image from "next/image";
+import Link from "next/link";
 import { Icon } from "./Icons";
 
-const CHECKS = ["Entrega Rápida", "Suporte Dedicado", "Melhor Preço"];
-
-export default function Hero() {
+/* As vantagens só aparecem depois de confirmadas pela empresa no painel (PROMPT §3). */
+export default function Hero({ vantagens }: { vantagens: string[] }) {
   return (
     <section className="hero" id="inicio">
-      <Image
-        className="hero__photo"
-        src="/img/hero-casa.jpg"
-        alt="Casa moderna com trabalhador de colete refletor a consultar plantas"
-        width={745}
-        height={244}
-      />
+      <Image className="hero__photo" src="/img/hero-casa.jpg" alt="Casa moderna com trabalhador de colete refletor a consultar plantas" width={745} height={244} preload />
       <div className="container hero__inner">
         <div className="hero__content">
           <p className="hero__eyebrow">Construir um futuro melhor</p>
@@ -22,24 +16,26 @@ export default function Hero() {
           </h1>
           <p className="hero__lead">Qualidade, variedade e o melhor preço em materiais de construção.</p>
           <div className="hero__actions">
-            <a className="btn btn--primary" href="#produtos">
+            <Link className="btn btn--primary" href="/produtos">
               Ver catálogo <Icon name="arrow" />
-            </a>
-            <a className="btn btn--ghost" href="#contactos">
+            </Link>
+            <Link className="btn btn--ghost" href="/contactos">
               <Icon name="headset" />
               Fale connosco
-            </a>
+            </Link>
           </div>
         </div>
       </div>
-      <ul className="hero__checks">
-        {CHECKS.map((text) => (
-          <li key={text}>
-            <Icon name="check-circle" />
-            {text}
-          </li>
-        ))}
-      </ul>
+      {vantagens.length > 0 && (
+        <ul className="hero__checks">
+          {vantagens.map((t) => (
+            <li key={t}>
+              <Icon name="check-circle" />
+              {t}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

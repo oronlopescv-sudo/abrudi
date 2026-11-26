@@ -1,40 +1,30 @@
 import Image from "next/image";
+import Link from "next/link";
 import { Icon } from "./Icons";
-import { CATEGORIES } from "@/lib/site-data";
+import type { Categoria } from "@/lib/dados/catalogo";
 
-type Category = {
-  id?: number;
-  slug: string;
-  label: string;
-  image_path?: string;
-  image?: string;
-  icon: string;
-};
-
-export default function Categories({ categories }: { categories?: Category[] }) {
-  const data = categories || CATEGORIES;
-
+export default function Categories({ categorias }: { categorias: Categoria[] | null }) {
+  if (!categorias || categorias.length === 0) return null;
   return (
     <section className="categorias" aria-label="Categorias de produtos">
       <div className="container">
         <ul className="cat-grid">
-          {data.map((category) => {
-            const imagePath = ("image_path" in category && category.image_path) || ("image" in category && category.image) || "/img/cat-placeholder.jpg";
-            return (
-              <li key={category.slug}>
-                <a className="cat" href="#produtos">
-                  <Image src={imagePath as string} alt="" width={300} height={248} />
+          {categorias.map((c) => (
+            <li key={c.id}>
+              <Link className="cat" href={`/produtos?categoria=${encodeURIComponent(c.slug)}`}>
+                {c.imagem ? <Image src={c.imagem} alt="" width={300} height={248} /> : <span className="cat__sem-foto" aria-hidden="true" />}
+                {c.icone && (
                   <span className="cat__icon">
-                    <Icon name={category.icon} />
+                    <Icon name={c.icone} />
                   </span>
-                  <span className="cat__label">{category.label}</span>
-                  <span className="cat__go">
-                    <Icon name="circle-arrow" />
-                  </span>
-                </a>
-              </li>
-            );
-          })}
+                )}
+                <span className="cat__label">{c.nome}</span>
+                <span className="cat__go">
+                  <Icon name="circle-arrow" />
+                </span>
+              </Link>
+            </li>
+          ))}
         </ul>
       </div>
     </section>

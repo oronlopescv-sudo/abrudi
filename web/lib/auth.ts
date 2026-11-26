@@ -1,20 +1,13 @@
-// Autenticação do painel de administração (zero dependências — scrypt + HMAC).
+// Criptografia de sessões e tokens (sem dependências: scrypt + HMAC-SHA256).
+import "server-only";
 import crypto from "node:crypto";
 
-export type Sessao = {
-  uid: number;
-  nome: string;
-  email: string;
-  papel: "admin" | "funcionario";
-  exp: number;
-};
+export const NOME_COOKIE = "abrudi-sessao";
+const DURACAO_S = 7 * 24 * 3600;
 
-const COOKIE = "abrudi-admin";
-export const NOME_COOKIE = COOKIE;
-
-function segredo() {
+function segredo(): string {
   const s = process.env.APP_SECRET;
-  if (!s || s.length < 16) throw new Error("APP_SECRET não definido (min 16 caracteres)");
+  if (!s || s.length < 16) throw new Error("APP_SECRET não definido (mínimo 16 caracteres)");
   return s;
 }
 
@@ -29,73 +22,79 @@ export function verificarSenha(senha: string, guardado: string): boolean {
   if (!salt || !hash) return false;
   const tentativa = crypto.scryptSync(senha, salt, 32);
   const alvo = Buffer.from(hash, "hex");
-  if (alvo.length !== tentativa.length) return false;
-  return crypto.timingSafeEqual(alvo, tentativa);
+  return alvo.length === tentativa.length && crypto.timingSafeEqual(alvo, tentativa);
 }
 
-export function criarToken(sess: Sessao): string {
-  const corpo = Buffer.from(JSON.stringify(sess)).toString("base64url");
-  const sig = crypto.createHmac("sha256", segredo()).update(corpo).digest("base64url");
-  return `${corpo}.${sig}`;
+/** Senha legível, sem caracteres ambíguos. */
+export function gerarSenha(): string {
+  const letras = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+  const b = crypto.randomBytes(12);
+  let s = "";
+  for (let i = 0; i < 12; i++) s += letras[b[i] % letras.length];
+  return s;
 }
 
-export function lerToken(token: string | undefined | null): Sessao | null {
+export function tokenAleatorio(bytes = 24): string {
+  return crypto.randomBytes(bytes).toString("hex");
+}
+
+export function assinar(texto: string): string {
+  return crypto.createHmac("sha256", segredo()).update(texto).digest("base64url");
+}
+
+export function iguais(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+/** Muda quando a senha muda: invalida sessões e links de recuperação antigos. */
+export function versaoSenha(senhaHash: string): string {
+  return crypto.createHash("sha256").update(senhaHash).digest("base64url").slice(0, 16);
+}
+
+type Token = { uid: number; sv: string; exp: number };
+
+export function criarToken(uid: number, senhaHash: string): string {
+  const dados: Token = { uid, sv: versaoSenha(senhaHash), exp: Date.now() + DURACAO_S * 1000 };
+  const corpo = Buffer.from(JSON.stringify(dados)).toString("base64url");
+  return `${corpo}.${assinar(corpo)}`;
+}
+
+export function lerToken(token: string | undefined | null): Token | null {
   if (!token) return null;
   const [corpo, sig] = token.split(".");
-  if (!corpo || !sig) return null;
-  const esperado = crypto.createHmac("sha256", segredo()).update(corpo).digest("base64url");
-  const a = Buffer.from(sig);
-  const b = Buffer.from(esperado);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  if (!corpo || !sig || !iguais(sig, assinar(corpo))) return null;
   try {
-    const sess = JSON.parse(Buffer.from(corpo, "base64url").toString()) as Sessao;
-    if (!sess?.uid || sess.exp < Date.now()) return null;
-    if (sess.papel !== "admin" && sess.papel !== "funcionario") return null;
-    return sess;
+    const t = JSON.parse(Buffer.from(corpo, "base64url").toString()) as Token;
+    if (!Number.isInteger(t.uid) || typeof t.sv !== "string" || t.exp < Date.now()) return null;
+    return t;
   } catch {
     return null;
   }
 }
 
-export function sessaoDeReq(req: Request): Sessao | null {
-  const header = req.headers.get("cookie") || "";
-  const m = header.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
-  return lerToken(m ? decodeURIComponent(m[1]) : null);
+export function opcoesCookie() {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    path: "/",
+    maxAge: DURACAO_S,
+    secure: process.env.NODE_ENV === "production" && process.env.COOKIE_SECURE !== "0",
+  };
 }
 
-export function cookieSessao(): string {
-  return [
-    `${COOKIE}=`,
-    `Path=/`,
-    `HttpOnly`,
-    `SameSite=Lax`,
-    process.env.NODE_ENV === "production" ? `Secure` : "",
-    `Max-Age=604800`,
-  ]
-    .filter(Boolean)
-    .join("; ");
+/* Recuperação de palavra-passe: o link deixa de valer quando a senha muda. */
+export function assinaturaRecuperacao(uid: number, exp: number, senhaHash: string): string {
+  return assinar(`recuperar.${uid}.${exp}.${versaoSenha(senhaHash)}`);
 }
 
-// Limitador de tentativas de login em memória (5 falhas / 10 min por IP).
-const TENTATIVAS = new Map<string, number[]>();
-export function loginPermitido(ip: string): boolean {
-  const agora = Date.now();
-  const lista = (TENTATIVAS.get(ip) || []).filter((t) => agora - t < 10 * 60 * 1000);
-  TENTATIVAS.set(ip, lista);
-  if (TENTATIVAS.size > 1000) TENTATIVAS.clear();
-  return lista.length < 5;
-}
-export function registarFalha(ip: string) {
-  const lista = TENTATIVAS.get(ip) || [];
-  lista.push(Date.now());
-  TENTATIVAS.set(ip, lista);
+/* Links temporários de documentos privados, ligados ao utilizador que os pediu. */
+export function assinaturaFicheiro(id: number, uid: number, exp: number): string {
+  return assinar(`ficheiro.${id}.${uid}.${exp}`);
 }
 
-// Senha legível para credenciais geradas (sem caracteres ambíguos).
-export function gerarSenha(): string {
-  const letras = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-  let s = "";
-  const b = crypto.randomBytes(12);
-  for (let i = 0; i < 12; i++) s += letras[b[i] % letras.length];
-  return s;
+/* Cancelar a subscrição de publicidade sem iniciar sessão. */
+export function assinaturaNewsletter(email: string): string {
+  return assinar(`newsletter.${email.trim().toLowerCase()}`);
 }

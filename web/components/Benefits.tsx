@@ -1,23 +1,21 @@
 import { Icon } from "./Icons";
+import type { Linha } from "@/lib/dados/definicoes";
 
-const BENEFITS = [
-  { icon: "truck", title: "Entrega em Todo o País", text: "Com total confiança" },
-  { icon: "shield", title: "Pagamento Seguro", text: "Compras protegidas" },
-  { icon: "headset", title: "Suporte 24/7", text: "Estamos sempre consigo" },
-  { icon: "check-circle", title: "Qualidade Garantida", text: "Produtos certificados" },
-];
+const ICONES = ["truck", "shield", "headset", "check-circle"];
 
-export default function Benefits() {
+/* Vantagens confirmadas pela empresa (painel → Configurações → Conteúdos). */
+export default function Benefits({ vantagens }: { vantagens: Linha[] }) {
+  if (vantagens.length === 0) return null;
   return (
     <section className="beneficios" aria-label="Vantagens">
       <div className="container">
         <ul className="beneficios__list">
-          {BENEFITS.map((b) => (
-            <li key={b.title}>
-              <Icon name={b.icon} />
+          {vantagens.slice(0, 4).map((b, i) => (
+            <li key={b.titulo}>
+              <Icon name={ICONES[i % ICONES.length]} />
               <div>
-                <strong>{b.title}</strong>
-                <span>{b.text}</span>
+                <strong>{b.titulo}</strong>
+                {b.texto && <span>{b.texto}</span>}
               </div>
             </li>
           ))}

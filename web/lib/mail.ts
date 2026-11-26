@@ -1,107 +1,108 @@
-// Envio de emails via Resend (chave e remetente vêm de env; sem chave, a
-// plataforma continua a funcionar — o painel mostra o fallback honesto).
-type CredenciaisPayload = {
-  email: string;
-  nome: string;
-  senha: string;
-  papel: "admin" | "funcionario";
-};
+// Envio de emails pela API do Resend. Cada envio fica no histórico (email_log) com o
+// estado técnico conhecido: aceite pelo fornecedor, falhado, ou não configurado.
+import "server-only";
+import { q } from "./db";
 
-const REMETENTE = process.env.RESEND_FROM_EMAIL || "Plataforma ABRUDI <noreply@xlibertine.com>";
+const API = "https://api.resend.com";
 
-export type ResultadoEmail = { ok: boolean; motivo?: string };
+export type Email = { para: string; assunto: string; html: string; texto?: string };
+export type ResultadoEnvio = { ok: boolean; motivo?: string };
+export type ResultadoLote = { enviados: number; falhas: number; motivo?: string };
 
-function htmlCredenciais({ nome, email, senha, papel }: CredenciaisPayload): string {
-  const papelTexto = papel === "admin" ? "Administrador" : "Funcionário";
-  return `<!doctype html><html><body style="font-family:Arial,sans-serif;background:#f4f6f3;padding:24px">
-  <div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #dfe7df;border-radius:10px;overflow:hidden">
-    <div style="background:#0b4d2c;color:#fff;padding:20px">
-      <h1 style="margin:0;font-size:20px">ABRUDI — Materiais de Construção</h1>
-      <p style="margin:4px 0 0;font-size:13px;color:#cfe6d6">A tua conta está pronta</p>
-    </div>
-    <div style="padding:24px;color:#1c2b22">
-      <p>Olá <strong>${nome}</strong>,</p>
-      <p>Foi criada uma conta de <strong>${papelTexto}</strong> para ti na plataforma ABRUDI. Estas são as tuas credenciais de acesso:</p>
-      <div style="background:#f2f7f3;border:1px solid #dfe7df;border-radius:8px;padding:14px;font-size:14px">
-        <p style="margin:0 0 8px">Email: <strong>${email}</strong></p>
-        <p style="margin:0">Senha: <strong style="font-family:monospace">${senha}</strong></p>
-      </div>
-      <p style="font-size:13px;color:#4b5f53">Recomenda-se mudar a senha no primeiro uso (Painel → A minha conta, quando disponível).</p>
-      <p style="font-size:13px;color:#4b5f53">Se não esperavas esta conta, ignora este email e informa a administração.</p>
-    </div>
-  </div>
-  </body></html>`;
+function remetente(): string {
+  return process.env.RESEND_FROM_EMAIL || "ABRUDI <noreply@abrudi.cv>";
 }
 
-export async function enviarCredenciais(payload: CredenciaisPayload): Promise<ResultadoEmail> {
-  const chave = process.env.RESEND_API_KEY;
-  if (!chave) return { ok: false, motivo: "sem-chave" };
+export function emailConfigurado(): boolean {
+  return Boolean(process.env.RESEND_API_KEY);
+}
+
+async function registar(linhas: { para: string; assunto: string; estado: string; id?: string | null; erro?: string | null }[], tipo: string) {
+  if (linhas.length === 0) return;
+  const valores: unknown[] = [];
+  const marcas = linhas.map((l, i) => {
+    valores.push(l.para.slice(0, 200), l.assunto.slice(0, 250), tipo, l.estado, l.id ?? null, l.erro?.slice(0, 500) ?? null);
+    const b = i * 6;
+    return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, $${b + 6})`;
+  });
   try {
-    const res = await fetch("https://api.resend.com/emails", {
+    await q(`INSERT INTO email_log (para, assunto, tipo, estado, fornecedor_id, erro) VALUES ${marcas.join(", ")}`, valores);
+  } catch (e) {
+    console.error("[email] histórico:", (e as Error).message);
+  }
+}
+
+export async function enviarEmail(email: Email, tipo: string): Promise<ResultadoEnvio> {
+  const chave = process.env.RESEND_API_KEY;
+  if (!chave) {
+    await registar([{ ...email, estado: "nao-configurado" }], tipo);
+    return { ok: false, motivo: "sem-chave" };
+  }
+  try {
+    const res = await fetch(`${API}/emails`, {
       method: "POST",
       headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: REMETENTE,
-        to: [payload.email],
-        subject: "ABRUDI — as tuas credenciais de acesso",
-        html: htmlCredenciais(payload),
-      }),
+      body: JSON.stringify({ from: remetente(), to: [email.para], subject: email.assunto, html: email.html, text: email.texto }),
+      signal: AbortSignal.timeout(15000),
     });
-    if (!res.ok) return { ok: false, motivo: `resend-${res.status}` };
+    const corpo = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
+    if (!res.ok) {
+      await registar([{ ...email, estado: "falhado", erro: `${res.status} ${corpo.message ?? ""}` }], tipo);
+      return { ok: false, motivo: `resend-${res.status}` };
+    }
+    await registar([{ ...email, estado: "aceite", id: corpo.id }], tipo);
     return { ok: true };
   } catch (e) {
-    return { ok: false, motivo: "rede: " + String((e as Error).message).slice(0, 80) };
+    await registar([{ ...email, estado: "falhado", erro: (e as Error).message }], tipo);
+    return { ok: false, motivo: "rede" };
   }
 }
 
-// Comunicados aos trabalhadores.
-function htmlComunicado(titulo: string, texto: string): string {
-  const paragrafos = texto
-    .split(/\n\s*\n|\n/)
-    .filter((p) => p.trim() !== "")
-    .map((p) => `<p style="margin:0 0 12px">${p.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`)
-    .join("");
-  return `<!doctype html><html><body style="font-family:Arial,sans-serif;background:#f4f6f3;padding:24px">
-  <div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #dfe7df;border-radius:10px;overflow:hidden">
-    <div style="background:#0b4d2c;color:#fff;padding:20px">
-      <h1 style="margin:0;font-size:18px">ABRUDI — Comunicado</h1>
-    </div>
-    <div style="padding:24px;color:#1c2b22">
-      <h2 style="margin:0 0 12px;font-size:16px">${titulo.replace(/</g, "&lt;")}</h2>
-      ${paragrafos || "<p></p>"}
-      <p style="font-size:12px;color:#6b7d70;margin-top:18px">Email automático da plataforma ABRUDI.</p>
-    </div>
-  </div>
-  </body></html>`;
-}
-
-export type ResultadoComunicado = { ok: boolean; enviados: number; falhas: number; motivo?: string };
-
-export async function enviarComunicadoTodos(
-  destEmails: string[],
-  titulo: string,
-  texto: string
-): Promise<ResultadoComunicado> {
+/** Envio em lote (até 100 por pedido ao Resend), cada destinatário recebe o seu email. */
+export async function enviarLote(emails: Email[], tipo: string): Promise<ResultadoLote> {
   const chave = process.env.RESEND_API_KEY;
-  if (!chave) return { ok: false, enviados: 0, falhas: destEmails.length, motivo: "sem-chave" };
+  if (emails.length === 0) return { enviados: 0, falhas: 0 };
+  if (!chave) {
+    await registar(emails.map((e) => ({ ...e, estado: "nao-configurado" })), tipo);
+    return { enviados: 0, falhas: emails.length, motivo: "sem-chave" };
+  }
   let enviados = 0;
   let falhas = 0;
-  for (const email of destEmails) {
+  let motivo: string | undefined;
+  for (let i = 0; i < emails.length; i += 100) {
+    const parte = emails.slice(i, i + 100);
+    if (i > 0) await new Promise((r) => setTimeout(r, 600)); // limite de pedidos do Resend
     try {
-      const res = await fetch("https://api.resend.com/emails", {
+      const res = await fetch(`${API}/emails/batch`, {
         method: "POST",
         headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          from: REMETENTE,
-          to: [email],
-          subject: `ABRUDI — Comunicado: ${titulo}`.slice(0, 120),
-          html: htmlComunicado(titulo, texto),
-        }),
+        body: JSON.stringify(
+          parte.map((e) => ({ from: remetente(), to: [e.para], subject: e.assunto, html: e.html, text: e.texto }))
+        ),
+        signal: AbortSignal.timeout(30000),
       });
-      res.ok ? enviados++ : falhas++;
-    } catch {
-      falhas++;
+      const corpo = (await res.json().catch(() => ({}))) as { data?: { id: string }[]; message?: string };
+      if (!res.ok) {
+        falhas += parte.length;
+        motivo = `resend-${res.status}`;
+        await registar(parte.map((e) => ({ ...e, estado: "falhado", erro: `${res.status} ${corpo.message ?? ""}` })), tipo);
+        continue;
+      }
+      enviados += parte.length;
+      await registar(parte.map((e, j) => ({ ...e, estado: "aceite", id: corpo.data?.[j]?.id })), tipo);
+    } catch (e) {
+      falhas += parte.length;
+      motivo = "rede";
+      await registar(parte.map((m) => ({ ...m, estado: "falhado", erro: (e as Error).message })), tipo);
     }
   }
-  return { ok: enviados > 0, enviados, falhas };
+  return { enviados, falhas, motivo };
+}
+
+/** Texto para mostrar no painel quando um email não seguiu. */
+export function explicarFalha(motivo?: string): string {
+  if (motivo === "sem-chave") return "o envio de emails não está configurado (falta RESEND_API_KEY)";
+  if (motivo === "rede") return "não foi possível contactar o serviço de email";
+  if (motivo?.startsWith("resend-")) return `o serviço de email recusou o pedido (${motivo.slice(7)})`;
+  return "motivo desconhecido";
 }

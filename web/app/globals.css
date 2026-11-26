@@ -40,7 +40,7 @@ body {
 
 img { display: block; max-width: 100%; height: auto; }
 a { color: inherit; }
-button, input { font: inherit; }
+button, input, select, textarea { font: inherit; }
 h1, h2, h3, p, ul { margin: 0; }
 ul { padding: 0; list-style: none; }
 
@@ -425,49 +425,3 @@ ul { padding: 0; list-style: none; }
 }
 
 .cat:hover > img { transform: scale(1.04); }
-
-/* ---------- Painel de administração ---------- */
-.admin-login { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f4f6f3; padding: 20px; }
-.admin-login__card { width: 100%; max-width: 380px; background: #fff; border: 1px solid #dfe7df; border-radius: 12px; padding: 28px 22px; box-shadow: 0 8px 24px rgba(11, 77, 44, 0.08); }
-.admin-login__card h1 { font-size: 20px; margin: 2px 0 16px; color: #0b4d2c; }
-.admin-login__marca { margin: 0 0 4px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #47604f; }
-.admin-login__card label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; color: #1c2b22; }
-.admin-login__card input { width: 100%; padding: 10px 12px; border: 1px solid #cbd8cd; border-radius: 8px; font-size: 15px; }
-.admin-login__card .btn { margin-top: 16px; width: 100%; }
-.admin-login__card input:focus-visible { outline: 2px solid #0b9e4a; outline-offset: 1px; }
-
-.admin { max-width: 860px; margin: 0 auto; padding: 22px 16px 60px; display: grid; gap: 18px; }
-.admin__topo { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; }
-.admin__topo h1 { margin: 2px 0 2px; font-size: 22px; color: #0b4d2c; }
-.admin__marca { margin: 0; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #47604f; }
-.admin__eu { margin: 0; font-size: 13px; color: #47604f; }
-.admin__topo-acoes { display: flex; gap: 8px; }
-
-.admin-card { background: #fff; border: 1px solid #dfe7df; border-radius: 12px; padding: 18px 16px; box-shadow: 0 4px 14px rgba(11, 77, 44, 0.05); }
-.admin-card h2 { margin: 0 0 12px; font-size: 18px; color: #0b4d2c; }
-.admin-form { display: grid; gap: 6px; max-width: 460px; }
-.admin-form label { font-size: 13px; font-weight: 600; margin-top: 8px; color: #1c2b22; }
-.admin-form input, .admin-form select, .admin-form textarea { width: 100%; padding: 9px 11px; border: 1px solid #cbd8cd; border-radius: 8px; font-size: 15px; font-family: inherit; }
-.admin-form input:focus-visible, .admin-form select:focus-visible, .admin-form textarea:focus-visible { outline: 2px solid #0b9e4a; outline-offset: 1px; }
-.admin-form__botoes { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-
-.admin-lista { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
-.admin-item { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; border: 1px solid #e3eae3; border-radius: 10px; padding: 10px 12px; }
-.admin-item__texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.admin-item__texto span { font-size: 12.5px; color: #47604f; overflow-wrap: anywhere; }
-.admin-item__acoes { display: flex; gap: 6px; flex-shrink: 0; }
-.admin-item--vazio { color: #6b7d70; font-size: 14px; }
-.admin-btn-risco { color: #b0222f; border-color: #e6c9cc; }
-.admin-btn-risco:hover { background: #fdf3f3; }
-
-.admin-ok { background: #eef7ef; border: 1px solid #c6e2cc; color: #135c31; padding: 10px 12px; border-radius: 10px; font-size: 14px; margin: 0; }
-.admin-erro { background: #fdf3f3; border: 1px solid #ecd2d2; color: #8f1f2a; padding: 10px 12px; border-radius: 10px; font-size: 14px; margin: 0; overflow-wrap: anywhere; }
-
-@media (max-width: 560px) {
-  .admin-item { flex-direction: column; }
-  .admin-item__acoes { justify-content: flex-end; width: 100%; }
-  .admin-card { padding: 14px 12px; }
-}
-/* botões ghost no fundo verde do site não se aplica aqui; no admin são neutros */
-.admin .btn--ghost { background: #fff; color: #135c31; border: 1px solid #cbd8cd; }
-.admin .btn--ghost:hover { background: #f2f7f3; }

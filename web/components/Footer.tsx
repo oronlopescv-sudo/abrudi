@@ -1,36 +1,80 @@
+import Link from "next/link";
+import Image from "next/image";
 import { Icon } from "./Icons";
 import BackToTop from "./BackToTop";
+import { linkTelefone, linkWhatsapp, type Definicoes } from "@/lib/dados/definicoes";
 
-const SOCIAL = [
-  { icon: "facebook", label: "Facebook" },
-  { icon: "instagram", label: "Instagram" },
-  { icon: "youtube", label: "YouTube" },
-  { icon: "linkedin", label: "LinkedIn" },
-];
+export default function Footer({ defs }: { defs: Definicoes }) {
+  const tel = linkTelefone(defs.telefone);
+  const wa = linkWhatsapp(defs.whatsapp);
+  const sociais = [
+    { url: defs.facebook, icone: "facebook", nome: "Facebook" },
+    { url: defs.instagram, icone: "instagram", nome: "Instagram" },
+  ].filter((s) => s.url);
+  const ano = new Date().getFullYear();
 
-export default function Footer() {
   return (
     <footer className="site-footer" id="contactos">
+      <div className="container footer__topo">
+        <Link href="/" className="footer__logo" aria-label="ABRUDI, página inicial">
+          <Image src="/logo/logo-negativa.png" alt="ABRUDI – Materiais de Construção" width={441} height={263} />
+        </Link>
+        <ul className="footer__contactos">
+          {defs.telefone && (
+            <li>
+              <Icon name="phone" />
+              {tel ? <a href={tel}>{defs.telefone}</a> : defs.telefone}
+            </li>
+          )}
+          {wa && (
+            <li>
+              <Icon name="whatsapp" />
+              <a href={wa} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+            </li>
+          )}
+          {defs.email && (
+            <li>
+              <Icon name="mail" />
+              <a href={`mailto:${defs.email}`}>{defs.email}</a>
+            </li>
+          )}
+          {defs.morada && (
+            <li>
+              <Icon name="pin" />
+              {defs.morada}
+            </li>
+          )}
+          {defs.horario && (
+            <li>
+              <Icon name="clock" />
+              {defs.horario}
+            </li>
+          )}
+        </ul>
+      </div>
       <div className="container footer__inner">
         <nav className="footer__nav" aria-label="Rodapé">
-          <a href="#inicio">Início</a>
-          <a href="#empresa">Empresa</a>
-          <a href="#produtos">Produtos</a>
-          <a href="#empresa">Serviços</a>
-          <a href="#produtos">Encomendas</a>
-          <a href="#">Área do Cliente</a>
-          <a href="#contactos">Contactos</a>
+          <Link href="/">Início</Link>
+          <Link href="/empresa">Empresa</Link>
+          <Link href="/produtos">Produtos</Link>
+          <Link href="/servicos">Serviços</Link>
+          <Link href="/encomendas">Encomendas</Link>
+          <Link href="/conta">Área do Cliente</Link>
+          <Link href="/contactos">Contactos</Link>
+          <Link href="/privacidade">Privacidade</Link>
         </nav>
 
-        <div className="footer__social">
-          {SOCIAL.map((s) => (
-            <a key={s.icon} href="#" aria-label={`${s.label} (ligação a confirmar)`}>
-              <Icon name={s.icon} />
-            </a>
-          ))}
-        </div>
+        {sociais.length > 0 && (
+          <div className="footer__social">
+            {sociais.map((s) => (
+              <a key={s.icone} href={s.url} target="_blank" rel="noopener noreferrer" aria-label={`${s.nome} da ABRUDI (abre noutra janela)`}>
+                <Icon name={s.icone} />
+              </a>
+            ))}
+          </div>
+        )}
 
-        <p className="footer__copy">© 2026 ABRUDI. Todos os direitos reservados.</p>
+        <p className="footer__copy">© {ano} {defs.empresa_nome}. Todos os direitos reservados.</p>
         <BackToTop />
       </div>
     </footer>

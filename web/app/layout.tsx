@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Archivo, Inter } from "next/font/google";
 import "./globals.css";
+import "./plataforma.css";
 import { Sprite } from "@/components/Icons";
 import { SiteProvider } from "@/components/SiteProvider";
 

@@ -2,6 +2,8 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { Icon } from "./Icons";
 
 export default function NewsletterBand() {
   const [email, setEmail] = useState("");
@@ -29,18 +31,18 @@ export default function NewsletterBand() {
       if (res.ok) {
         setEmail("");
         setError(false);
-        setMessage("Recebemos o seu email. Obrigado!");
+        setMessage("Subscrição registada. Vai receber as novidades da ABRUDI neste email.");
       } else if (res.status === 400) {
         setMessage("Introduza um email válido, por exemplo nome@dominio.pt.");
         setError(true);
         inputRef.current?.focus();
       } else {
         setError(true);
-        setMessage("Não foi possível registar agora — base de dados indisponível. Tente mais tarde.");
+        setMessage("Não foi possível registar agora. Tente mais tarde.");
       }
     } catch {
       setError(true);
-      setMessage("Não foi possível registar agora — rede indisponível. Tente mais tarde.");
+      setMessage("Sem ligação à internet. Tente mais tarde.");
     } finally {
       setEnviando(false);
     }
@@ -49,9 +51,14 @@ export default function NewsletterBand() {
   return (
     <section className="faixa" aria-label="Newsletter">
       <div className="container faixa__inner">
-        <p className="faixa__text">Materiais de construção para profissionais e particulares.</p>
+        <div>
+          <p className="faixa__text">Materiais de construção para profissionais e particulares.</p>
+          <Link className="faixa__cta" href="/produtos">
+            Fazer uma encomenda <Icon name="arrow" />
+          </Link>
+        </div>
 
-        <a className="faixa__logo" href="#inicio">
+        <a className="faixa__logo" href="#conteudo" aria-label="Voltar ao início da página">
           <Image
             src="/logo/logo-negativa.png"
             alt="ABRUDI – Materiais de Construção"

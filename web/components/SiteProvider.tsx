@@ -1,74 +1,113 @@
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 
-const CART_KEY = "abrudi-carrinho";
-const CART_EVENT = "abrudi-carrinho-change";
+/* Carrinho guardado no navegador. Os preços aqui servem só para mostrar:
+   na submissão, o servidor recalcula tudo a partir da base de dados. */
 
-type SiteState = {
-  cartCount: number;
-  addToCart: () => void;
-  query: string;
-  setQuery: (value: string) => void;
-};
+export type ItemCarrinho = { id: number; nome: string; preco: number; imagem: string | null; unidade: string | null; qtd: number };
 
-const SiteContext = createContext<SiteState | null>(null);
+const CHAVE = "abrudi-carrinho-v2";
+const EVENTO = "abrudi-carrinho-mudou";
+const VAZIO = "[]";
 
-function readCart(): number {
+function lerBruto(): string {
   try {
-    return Number(window.localStorage.getItem(CART_KEY)) || 0;
+    return window.localStorage.getItem(CHAVE) ?? VAZIO;
   } catch {
-    return 0;
+    return VAZIO;
   }
 }
 
-function writeCart(count: number) {
+function escrever(itens: ItemCarrinho[]) {
   try {
-    window.localStorage.setItem(CART_KEY, String(count));
+    window.localStorage.setItem(CHAVE, JSON.stringify(itens));
   } catch {
-    /* armazenamento indisponível: o contador fica só em memória */
+    /* armazenamento bloqueado: o carrinho não persiste */
   }
+  window.dispatchEvent(new Event(EVENTO));
 }
 
-// O carrinho é lido do armazenamento do navegador através de useSyncExternalStore.
-// No servidor (e na hidratação inicial) o valor é 0, sem divergência com o HTML.
-function subscribeCart(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  window.addEventListener(CART_EVENT, onChange);
+function subscrever(aviso: () => void) {
+  window.addEventListener("storage", aviso);
+  window.addEventListener(EVENTO, aviso);
   return () => {
-    window.removeEventListener("storage", onChange);
-    window.removeEventListener(CART_EVENT, onChange);
+    window.removeEventListener("storage", aviso);
+    window.removeEventListener(EVENTO, aviso);
   };
 }
 
-/* Estado partilhado do site: contador do carrinho e termo de pesquisa. */
-export function SiteProvider({ children }: { children: ReactNode }) {
-  const cartCount = useSyncExternalStore(subscribeCart, readCart, () => 0);
-  const [query, setQuery] = useState("");
-
-  const addToCart = useCallback(() => {
-    writeCart(readCart() + 1);
-    window.dispatchEvent(new Event(CART_EVENT));
-  }, []);
-
-  const value = useMemo(
-    () => ({ cartCount, addToCart, query, setQuery }),
-    [cartCount, addToCart, query],
-  );
-
-  return <SiteContext.Provider value={value}>{children}</SiteContext.Provider>;
+function interpretar(bruto: string): ItemCarrinho[] {
+  try {
+    const v = JSON.parse(bruto) as ItemCarrinho[];
+    return Array.isArray(v)
+      ? v.filter((i) => Number.isInteger(i?.id) && Number.isInteger(i?.qtd) && i.qtd > 0).map((i) => ({ ...i, qtd: Math.min(i.qtd, 999) }))
+      : [];
+  } catch {
+    return [];
+  }
 }
 
-export function useSite(): SiteState {
-  const ctx = useContext(SiteContext);
-  if (!ctx) throw new Error("useSite tem de ser usado dentro de SiteProvider");
-  return ctx;
+type Estado = {
+  itens: ItemCarrinho[];
+  total: number;
+  quantidade: number;
+  adicionar: (item: Omit<ItemCarrinho, "qtd">, qtd?: number) => void;
+  definirQtd: (id: number, qtd: number) => void;
+  remover: (id: number) => void;
+  limpar: () => void;
+  atualizar: (itens: ItemCarrinho[]) => void;
+  aberto: boolean;
+  abrir: () => void;
+  fechar: () => void;
+};
+
+const Contexto = createContext<Estado | null>(null);
+
+export function SiteProvider({ children }: { children: ReactNode }) {
+  const bruto = useSyncExternalStore(subscrever, lerBruto, () => VAZIO);
+  const itens = useMemo(() => interpretar(bruto), [bruto]);
+  const [aberto, setAberto] = useState(false);
+
+  const adicionar = useCallback((item: Omit<ItemCarrinho, "qtd">, qtd = 1) => {
+    const atuais = interpretar(lerBruto());
+    const existente = atuais.find((i) => i.id === item.id);
+    if (existente) existente.qtd = Math.min(existente.qtd + qtd, 999);
+    else atuais.push({ ...item, qtd: Math.min(Math.max(qtd, 1), 999) });
+    escrever(atuais);
+  }, []);
+
+  const definirQtd = useCallback((id: number, qtd: number) => {
+    const atuais = interpretar(lerBruto());
+    escrever(qtd <= 0 ? atuais.filter((i) => i.id !== id) : atuais.map((i) => (i.id === id ? { ...i, qtd: Math.min(qtd, 999) } : i)));
+  }, []);
+
+  const remover = useCallback((id: number) => escrever(interpretar(lerBruto()).filter((i) => i.id !== id)), []);
+  const limpar = useCallback(() => escrever([]), []);
+  const atualizar = useCallback((novos: ItemCarrinho[]) => escrever(novos), []);
+
+  const valor = useMemo<Estado>(
+    () => ({
+      itens,
+      total: itens.reduce((s, i) => s + i.preco * i.qtd, 0),
+      quantidade: itens.reduce((s, i) => s + i.qtd, 0),
+      adicionar,
+      definirQtd,
+      remover,
+      limpar,
+      atualizar,
+      aberto,
+      abrir: () => setAberto(true),
+      fechar: () => setAberto(false),
+    }),
+    [itens, adicionar, definirQtd, remover, limpar, atualizar, aberto]
+  );
+
+  return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
+}
+
+export function useCarrinho(): Estado {
+  const c = useContext(Contexto);
+  if (!c) throw new Error("useCarrinho tem de ser usado dentro de SiteProvider");
+  return c;
 }

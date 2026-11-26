@@ -1,23 +1,14 @@
-import { NextResponse } from "next/server";
-import { addNewsletterSubscriber } from "@/lib/db";
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { subscrever } from "@/lib/dados/publicidade";
+import { EMAIL_RE } from "@/lib/dados/utilizadores";
 
 export async function POST(req: Request) {
-  let email = "";
+  const body = (await req.json().catch(() => ({}))) as { email?: unknown };
+  const email = String(body?.email ?? "").trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) return Response.json({ ok: false, error: "email-invalido" }, { status: 400 });
   try {
-    const body = (await req.json()) as { email?: unknown };
-    email = String(body?.email ?? "");
+    await subscrever(email);
   } catch {
-    // corpo ilegível = email vazio
+    return Response.json({ ok: false, error: "bd-indisponivel" }, { status: 503 });
   }
-  email = email.trim();
-  if (!EMAIL_RE.test(email)) {
-    return NextResponse.json({ ok: false, error: "email-invalido" }, { status: 400 });
-  }
-  const ok = await addNewsletterSubscriber(email);
-  if (!ok) {
-    return NextResponse.json({ ok: false, error: "bd-indisponivel" }, { status: 503 });
-  }
-  return NextResponse.json({ ok: true });
+  return Response.json({ ok: true });
 }

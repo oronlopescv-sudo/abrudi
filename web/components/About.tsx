@@ -1,48 +1,39 @@
 import Image from "next/image";
+import Link from "next/link";
 import { Icon } from "./Icons";
+import type { Linha } from "@/lib/dados/definicoes";
 
-const HIGHLIGHTS = [
-  { icon: "building", text: "+10 Anos de Experiência" },
-  { icon: "people", text: "Clientes Satisfeitos" },
-  { icon: "award", text: "Parceria de Confiança" },
-];
+const ICONES = ["building", "people", "award"];
 
-export default function About() {
+export default function About({ texto, destaques }: { texto: string; destaques: Linha[] }) {
   return (
     <section className="sobre" id="empresa">
-      <Image
-        className="sobre__photo"
-        src="/img/sobre-obra.jpg"
-        alt="Trabalhador de colete refletor numa obra, com tablet na mão"
-        width={390}
-        height={218}
-      />
+      <Image className="sobre__photo" src="/img/sobre-obra.jpg" alt="Trabalhador de colete refletor numa obra, com tablet na mão" width={390} height={218} />
       <div className="sobre__text">
         <p className="sobre__kicker">Sobre a ABRUDI</p>
         <h2>Construção com confiança</h2>
-        <p>
-          A ABRUDI é uma empresa especializada na comercialização de materiais de construção, oferecendo soluções
-          completas para profissionais e particulares.
-        </p>
+        <p>{texto || "A ABRUDI comercializa materiais de construção para profissionais e particulares, em Mindelo, São Vicente."}</p>
         <ul className="sobre__list">
-          <li><Icon name="check" />Produtos de alta qualidade</li>
-          <li><Icon name="check" />Atendimento personalizado</li>
-          <li><Icon name="check" />Compromisso com os nossos clientes</li>
+          <li><Icon name="check" />Materiais de construção e acabamentos</li>
+          <li><Icon name="check" />Atendimento na loja e por telefone</li>
+          <li><Icon name="check" />Encomendas pelo site, com acompanhamento</li>
         </ul>
-        <a className="btn btn--primary" href="#empresa">
+        <Link className="btn btn--primary" href="/empresa">
           Saber mais <Icon name="arrow" />
-        </a>
+        </Link>
       </div>
-      <aside className="sobre__panel" aria-label="Pontos fortes">
-        <ul>
-          {HIGHLIGHTS.map((h) => (
-            <li key={h.text}>
-              <Icon name={h.icon} />
-              {h.text}
-            </li>
-          ))}
-        </ul>
-      </aside>
+      {destaques.length > 0 && (
+        <aside className="sobre__panel" aria-label="Pontos fortes">
+          <ul>
+            {destaques.slice(0, 3).map((d, i) => (
+              <li key={d.titulo}>
+                <Icon name={ICONES[i % ICONES.length]} />
+                {d.titulo}
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )}
     </section>
   );
 }

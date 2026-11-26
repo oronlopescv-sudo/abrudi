@@ -1,109 +1,58 @@
-// Prepara a base de dados de produção: esquema + seed (idempotente).
-// Corre com DATABASE_URL definido — ex:
+// Aplica as migrações de db/migracoes por ordem, uma única vez cada (idempotente).
+// Corre no arranque do contentor (Dockerfile) e localmente:
 //   DATABASE_URL=postgres://… node scripts/prepare-db.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
-const url = process.env.DATABASE_URL;
-if (!url) {
-  console.error('DATABASE_URL não definido');
-  process.exit(1);
-}
+const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+const config = url
+  ? { connectionString: url }
+  : {
+      host: process.env.PGHOST || 'localhost',
+      port: Number(process.env.PGPORT || 5432),
+      user: process.env.PGUSER || 'postgres',
+      password: process.env.PGPASSWORD ?? '',
+      database: process.env.PGDATABASE || 'abrudi',
+    };
 
-const c = new pg.Client({ connectionString: url });
+const pasta = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'db', 'migracoes');
+const ficheiros = fs.readdirSync(pasta).filter((f) => /^\d+_.+\.sql$/.test(f)).sort();
+
+const c = new pg.Client({ ...config, connectionTimeoutMillis: 5000 });
 await c.connect();
+try {
+  // Impede duas instâncias de migrarem ao mesmo tempo.
+  await c.query('SELECT pg_advisory_lock(727001)');
+  await c.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
+    versao VARCHAR(100) PRIMARY KEY,
+    aplicada TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`);
+  const feitas = new Set((await c.query('SELECT versao FROM schema_migrations')).rows.map((r) => r.versao));
 
-await c.query(`
-  CREATE TABLE IF NOT EXISTS categories (
-    id SERIAL PRIMARY KEY,
-    slug VARCHAR(50) UNIQUE NOT NULL,
-    label VARCHAR(100) NOT NULL,
-    image_path VARCHAR(255),
-    icon VARCHAR(50),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS products (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(200) NOT NULL,
-    category_id INTEGER REFERENCES categories(id),
-    meta VARCHAR(100),
-    price_cve INTEGER NOT NULL,
-    image_path VARCHAR(255),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS uploads (
-    id SERIAL PRIMARY KEY,
-    filename VARCHAR(255) NOT NULL,
-    path VARCHAR(255) NOT NULL,
-    mime_type VARCHAR(100),
-    size_bytes INTEGER,
-    category VARCHAR(50),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS advertisements (
-    id SERIAL PRIMARY KEY,
-    title VARCHAR(200) NOT NULL,
-    image_path VARCHAR(255) NOT NULL,
-    url VARCHAR(500),
-    active BOOLEAN DEFAULT true,
-    position INTEGER,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS newsletter_subscribers (
-    id SERIAL PRIMARY KEY,
-    email VARCHAR(255) UNIQUE NOT NULL,
-    subscribed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS utilizadores (
-    id SERIAL PRIMARY KEY,
-    nome VARCHAR(120) NOT NULL,
-    email VARCHAR(200) UNIQUE NOT NULL,
-    papel VARCHAR(20) NOT NULL CHECK (papel IN ('admin','funcionario')),
-    senha_hash TEXT NOT NULL,
-    ativo BOOLEAN DEFAULT true,
-    criado TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS comunicados (
-    id SERIAL PRIMARY KEY,
-    titulo VARCHAR(200) NOT NULL,
-    texto TEXT NOT NULL,
-    criado_por INTEGER REFERENCES utilizadores(id),
-    destinatarios TEXT,
-    enviados INTEGER DEFAULT 0,
-    falhas INTEGER DEFAULT 0,
-    criado TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-  );
-`);
-console.log('tabelas: ok');
+  for (const f of ficheiros) {
+    if (feitas.has(f)) continue;
+    const sql = fs.readFileSync(path.join(pasta, f), 'utf8');
+    try {
+      await c.query('BEGIN');
+      await c.query(sql);
+      await c.query('INSERT INTO schema_migrations (versao) VALUES ($1)', [f]);
+      await c.query('COMMIT');
+      console.log(`migração aplicada: ${f}`);
+    } catch (e) {
+      await c.query('ROLLBACK').catch(() => {});
+      console.error(`migração falhou: ${f}: ${e.message}`);
+      process.exitCode = 1;
+      break;
+    }
+  }
 
-// Categorias e produtos com os rótulos do desenho (igual a lib/site-data.ts).
-await c.query(`
-  INSERT INTO categories (slug, label, image_path, icon) VALUES
-    ('argamassas', 'Cimento e argamassas', '/img/cat-argamassas.jpg', 'house'),
-    ('blocos', 'Tijolos e blocos', '/img/cat-blocos.jpg', 'bricks'),
-    ('tintas', 'Tintas e vernizes', '/img/cat-tintas.jpg', 'roller'),
-    ('ferramentas', 'Ferramentas', '/img/cat-ferramentas.jpg', 'wrench'),
-    ('canalizacao', 'Canalização', '/img/cat-canalizacao.jpg', 'pipe'),
-    ('eletrico', 'Material elétrico', '/img/cat-eletrico.jpg', 'plug'),
-    ('revestimentos', 'Revestimentos e acabamentos', '/img/cat-revestimentos.jpg', 'tiles')
-  ON CONFLICT (slug) DO NOTHING;
-`);
-
-const produtos = await c.query('SELECT COUNT(*) AS n FROM products');
-if (Number(produtos.rows[0].n) === 0) {
-  await c.query(`
-    INSERT INTO products (name, category_id, meta, price_cve, image_path) VALUES
-      ('Cimento Holcim', (SELECT id FROM categories WHERE slug = 'argamassas'), '50kg', 651, '/img/prod-cimento.png'),
-      ('Tinta Dulux', (SELECT id FROM categories WHERE slug = 'tintas'), '15L', 5502, '/img/prod-tinta.png'),
-      ('Bloco de 11', (SELECT id FROM categories WHERE slug = 'blocos'), '12x20x30cm', 94, '/img/prod-bloco.png'),
-      ('Berbequim Bosch', (SELECT id FROM categories WHERE slug = 'ferramentas'), '750W', 8810, '/img/prod-berbequim.png');
-  `);
-  console.log('produtos: semeado (4)');
-} else {
-  console.log('produtos: já existia, sem seed');
+  const fim = await c.query(
+    'SELECT (SELECT COUNT(*) FROM categories) AS c, (SELECT COUNT(*) FROM products) AS p, (SELECT COUNT(*) FROM schema_migrations) AS m'
+  );
+  console.log(`estado: ${fim.rows[0].c} categorias, ${fim.rows[0].p} produtos, ${fim.rows[0].m} migrações`);
+} finally {
+  await c.query('SELECT pg_advisory_unlock(727001)').catch(() => {});
+  await c.end();
 }
-
-const fin = await c.query('SELECT (SELECT COUNT(*) FROM categories) AS c, (SELECT COUNT(*) FROM products) AS p');
-console.log(`estado final: ${fin.rows[0].c} categorias, ${fin.rows[0].p} produtos`);
-
-await c.end();
-console.log('BD preparada');
