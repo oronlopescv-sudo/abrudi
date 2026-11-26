@@ -53,6 +53,25 @@ await c.query(`
     email VARCHAR(255) UNIQUE NOT NULL,
     subscribed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   );
+  CREATE TABLE IF NOT EXISTS utilizadores (
+    id SERIAL PRIMARY KEY,
+    nome VARCHAR(120) NOT NULL,
+    email VARCHAR(200) UNIQUE NOT NULL,
+    papel VARCHAR(20) NOT NULL CHECK (papel IN ('admin','funcionario')),
+    senha_hash TEXT NOT NULL,
+    ativo BOOLEAN DEFAULT true,
+    criado TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS comunicados (
+    id SERIAL PRIMARY KEY,
+    titulo VARCHAR(200) NOT NULL,
+    texto TEXT NOT NULL,
+    criado_por INTEGER REFERENCES utilizadores(id),
+    destinatarios TEXT,
+    enviados INTEGER DEFAULT 0,
+    falhas INTEGER DEFAULT 0,
+    criado TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
 `);
 console.log('tabelas: ok');
 

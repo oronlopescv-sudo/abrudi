@@ -51,19 +51,35 @@ INSERT INTO categories (slug, label, image_path, icon) VALUES
   ('revestimentos', 'Revestimentos e acabamentos', '/img/cat-revestimentos.jpg', 'tiles')
 ON CONFLICT (slug) DO NOTHING;
 
-INSERT INTO products (name, category_id, meta, price_cve, image_path)
-SELECT 'Cimento Holcim', c.id, '50kg', 651, '/img/prod-cimento.png'
-  FROM categories c WHERE c.slug = 'argamassas'
-  AND NOT EXISTS (SELECT 1 FROM products);
-INSERT INTO products (name, category_id, meta, price_cve, image_path)
-SELECT 'Tinta Dulux', c.id, '15L', 5502, '/img/prod-tinta.png'
-  FROM categories c WHERE c.slug = 'tintas'
-  AND NOT EXISTS (SELECT 1 FROM products);
-INSERT INTO products (name, category_id, meta, price_cve, image_path)
-SELECT 'Bloco de 11', c.id, '12x20x30cm', 94, '/img/prod-bloco.png'
-  FROM categories c WHERE c.slug = 'blocos'
-  AND NOT EXISTS (SELECT 1 FROM products);
-INSERT INTO products (name, category_id, meta, price_cve, image_path)
-SELECT 'Berbequim Bosch', c.id, '750W', 8810, '/img/prod-berbequim.png'
-  FROM categories c WHERE c.slug = 'ferramentas'
-  AND NOT EXISTS (SELECT 1 FROM products);
+-- Seed de produtos: num único bloco, senão o guard NOT EXISTS avaliava
+-- entre inserts e deixava 1, depois 2... (apanhado e provado em 26-11)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM products) THEN
+    INSERT INTO products (name, category_id, meta, price_cve, image_path) VALUES
+      ('Cimento Holcim', (SELECT id FROM categories WHERE slug = 'argamassas'), '50kg', 651, '/img/prod-cimento.png'),
+      ('Tinta Dulux', (SELECT id FROM categories WHERE slug = 'tintas'), '15L', 5502, '/img/prod-tinta.png'),
+      ('Bloco de 11', (SELECT id FROM categories WHERE slug = 'blocos'), '12x20x30cm', 94, '/img/prod-bloco.png'),
+      ('Berbequim Bosch', (SELECT id FROM categories WHERE slug = 'ferramentas'), '750W', 8810, '/img/prod-berbequim.png');
+  END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS utilizadores (
+  id SERIAL PRIMARY KEY,
+  nome VARCHAR(120) NOT NULL,
+  email VARCHAR(200) UNIQUE NOT NULL,
+  papel VARCHAR(20) NOT NULL CHECK (papel IN ('admin','funcionario')),
+  senha_hash TEXT NOT NULL,
+  ativo BOOLEAN DEFAULT true,
+  criado TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS comunicados (
+  id SERIAL PRIMARY KEY,
+  titulo VARCHAR(200) NOT NULL,
+  texto TEXT NOT NULL,
+  criado_por INTEGER REFERENCES utilizadores(id),
+  destinatarios TEXT,
+  enviados INTEGER DEFAULT 0,
+  falhas INTEGER DEFAULT 0,
+  criado TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
