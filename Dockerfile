@@ -10,4 +10,6 @@ RUN npm run build
 
 ENV NODE_ENV=production PORT=3000
 EXPOSE 3000
-CMD ["npm", "start"]
+# Prepara a base de dados no arranque (idempotente); 30 tentativas de 3s
+# para esperar a BD a acordar; depois arranca o site com fallback honesto.
+CMD ["sh","-c","i=0; until node scripts/prepare-db.mjs; do i=$((i+1)); [ $i -ge 30 ] && break; sleep 3; done; npm start"]
