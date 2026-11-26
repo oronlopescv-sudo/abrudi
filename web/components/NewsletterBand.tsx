@@ -9,7 +9,9 @@ export default function NewsletterBand() {
   const [error, setError] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  function onSubmit(e: FormEvent<HTMLFormElement>) {
+  const [enviando, setEnviando] = useState(false);
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (email.trim() === "" || !e.currentTarget.checkValidity()) {
       setMessage("Introduza um email válido, por exemplo nome@dominio.pt.");
@@ -17,10 +19,31 @@ export default function NewsletterBand() {
       inputRef.current?.focus();
       return;
     }
-    setEmail("");
-    setError(false);
-    // Sem backend: o envio real da newsletter ainda não está ligado.
-    setMessage("Recebemos o seu email. O envio da newsletter ainda não está ligado.");
+    setEnviando(true);
+    try {
+      const res = await fetch("/api/newsletter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      if (res.ok) {
+        setEmail("");
+        setError(false);
+        setMessage("Recebemos o seu email. Obrigado!");
+      } else if (res.status === 400) {
+        setMessage("Introduza um email válido, por exemplo nome@dominio.pt.");
+        setError(true);
+        inputRef.current?.focus();
+      } else {
+        setError(true);
+        setMessage("Não foi possível registar agora — base de dados indisponível. Tente mais tarde.");
+      }
+    } catch {
+      setError(true);
+      setMessage("Não foi possível registar agora — rede indisponível. Tente mais tarde.");
+    } finally {
+      setEnviando(false);
+    }
   }
 
   return (
@@ -52,7 +75,7 @@ export default function NewsletterBand() {
               onChange={(e) => setEmail(e.target.value)}
               aria-invalid={error || undefined}
             />
-            <button className="btn btn--primary" type="submit">Subscrever</button>
+            <button className="btn btn--primary" type="submit" disabled={enviando}>Subscrever</button>
           </div>
           <p className={error ? "newsletter__msg is-error" : "newsletter__msg"} role="status" aria-live="polite">
             {message}

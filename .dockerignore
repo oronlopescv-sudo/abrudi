@@ -1,0 +1,10 @@
+node_modules
+web/node_modules
+web/.next
+.git
+ABRUDI-designs-completos
+site
+emails
+test_site.js
+package.json
+package-lock.json

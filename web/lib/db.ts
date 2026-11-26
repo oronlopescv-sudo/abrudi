@@ -2,13 +2,17 @@ import pg from 'pg';
 
 const { Client } = pg;
 
+// Ligação em produção vem do painel (DATABASE_URL); sem URL, cai para PG_* e
+// depois para os valores de desenvolvimento local (localhost vazio).
 function createClient() {
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (url) return new Client({ connectionString: url });
   return new Client({
-    host: 'localhost',
-    port: 5432,
-    user: 'postgres',
-    password: '',
-    database: 'abrudi',
+    host: process.env.PGHOST || 'localhost',
+    port: Number(process.env.PGPORT || 5432),
+    user: process.env.PGUSER || 'postgres',
+    password: process.env.PGPASSWORD ?? '',
+    database: process.env.PGDATABASE || 'abrudi',
     connectionTimeoutMillis: 2000,
     statement_timeout: 2000,
   });
