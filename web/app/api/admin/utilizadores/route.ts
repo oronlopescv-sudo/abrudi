@@ -32,7 +32,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "dados-invalidos" }, { status: 400 });
   }
 
-  const senha = String(body?.senha ?? "").trim() || gerarSenha();
+  const generated = String(body?.senha ?? "").trim() === "";
+  const senha = generated ? gerarSenha() : String(body?.senha ?? "").trim();
   if (senha.length < 5) {
     return NextResponse.json({ ok: false, error: "senha-curta" }, { status: 400 });
   }
@@ -41,10 +42,13 @@ export async function POST(req: Request) {
   if (!r.ok) return NextResponse.json(r, { status: 400 });
 
   const emailRes = await enviarCredenciais({ email, nome, senha, papel });
-  // Sem envio: a senha volta UMA vez ao admin que criou a conta (fallback honesto).
+  // Sem envio: a senha volta UMA vez ao admin que criou a conta (fallback
+  // honesto) — só quando foi GERADA; a que o admin escreveu não se repete.
   const corpo: Record<string, unknown> = { ok: true, emailEnviado: emailRes.ok };
-  if (!emailRes.ok) {
+  if (!emailRes.ok && generated) {
     corpo.senha = senha;
+    corpo.motivo = emailRes.motivo ?? "desconhecido";
+  } else if (!emailRes.ok) {
     corpo.motivo = emailRes.motivo ?? "desconhecido";
   }
   return NextResponse.json(corpo, { status: 200 });

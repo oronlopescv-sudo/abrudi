@@ -350,3 +350,20 @@ export async function registarComunicado(c: {
     try { await client.end(); } catch { /* ignore */ }
   }
 }
+
+export async function utilizadorPorId(id: number) {
+  const client = createClient();
+  try {
+    await client.connect();
+    const r = await client.query(
+      'SELECT id, nome, email, papel, ativo FROM utilizadores WHERE id = $1',
+      [id]
+    );
+    return r.rows[0] || null;
+  } catch (error) {
+    console.error('utilizadorPorId:', error);
+    return null;
+  } finally {
+    try { await client.end(); } catch { /* ignore */ }
+  }
+}

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { sessaoDeReq } from "@/lib/auth";
-import { apagarUtilizador, contagemAdmins } from "@/lib/db";
+import { apagarUtilizador, contagemAdmins, utilizadorPorId } from "@/lib/db";
 
 export async function POST(req: Request) {
   const sess = sessaoDeReq(req);
@@ -13,8 +13,10 @@ export async function POST(req: Request) {
   if (id === sess.uid) {
     return NextResponse.json({ ok: false, error: "propria-conta" }, { status: 400 });
   }
-  const admins = await contagemAdmins();
-  if (admins <= 1) {
+  // O guard do último admin aplica-se apenas a CONTAS ADMIN.
+  const alvo = await utilizadorPorId(id);
+  if (!alvo) return NextResponse.json({ ok: false, error: "nao-existe" }, { status: 400 });
+  if (alvo.papel === "admin" && (await contagemAdmins()) <= 1) {
     return NextResponse.json({ ok: false, error: "ultimo-admin" }, { status: 400 });
   }
   const r = await apagarUtilizador(id);
