@@ -243,10 +243,12 @@ export default function AdminPainel({ eu }: { eu: { nome: string; email: string 
         body: JSON.stringify({ titulo: cTitulo, texto: cTexto }),
       });
       const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean; enviados?: number; falhas?: number; motivo?: string; error?: string;
+        ok?: boolean; enviados?: number; falhas?: number; motivo?: string; error?: string; semDestinatarios?: boolean;
       };
       if (data.motivo === "sem-chave") {
         setAviso({ texto: "Registado, mas email NÃO enviado — falta a chave Resend (RESEND_API_KEY) no servidor.", tipo: "erro" });
+      } else if (data.semDestinatarios) {
+        setAviso({ texto: "Ficou gravado no histórico, mas não há funcionários para receber.", tipo: "ok" });
       } else if (res.ok && data.ok) {
         setAviso({ texto: `Comunicado enviado: ${data.enviados ?? 0} ok, ${data.falhas ?? 0} falhados.`, tipo: "ok" });
       } else {

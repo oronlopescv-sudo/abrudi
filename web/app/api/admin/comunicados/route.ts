@@ -24,16 +24,19 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "dados-invalidos" }, { status: 400 });
   }
   const emails = (await emailsFuncionarios()) ?? [];
-  const res = await enviarComunicadoTodos(emails, titulo, texto);
   const registo = await registarComunicado({
     titulo,
     texto,
     criadoPor: sess.uid,
-    enviados: res.enviados,
-    falhas: res.falhas,
+    enviados: 0,
+    falhas: 0,
   });
   if (!registo.ok) {
     return NextResponse.json({ ok: false, error: "registo", detalhe: registo.erro }, { status: 503 });
   }
+  if (emails.length === 0) {
+    return NextResponse.json({ ok: true, semDestinatarios: true, enviados: 0, falhas: 0 }, { status: 200 });
+  }
+  const res = await enviarComunicadoTodos(emails, titulo, texto);
   return NextResponse.json(res, { status: 200 });
 }
