@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
-import { mudarEstado } from "@/lib/dados/encomendas";
+import { mudarEstado, marcarComoPago, registarReembolso } from "@/lib/dados/encomendas";
 import { apagarConta, atualizarConta, contaPorId, contarAdminsAtivos, criarConta, definirSenha, EMAIL_RE, TELEFONE_RE } from "@/lib/dados/utilizadores";
 import { mensagemPorId, mudarEstadoMensagem, responderMensagem } from "@/lib/dados/mensagens";
 import { CHAVES, guardarDefinicoes } from "@/lib/dados/definicoes";
@@ -227,4 +227,44 @@ export async function guardarConfiguracoes(_prev: EstadoAcao, fd: FormData): Pro
   }
   refresh();
   return { ok: true, mensagem: "Configurações guardadas. O site já mostra os novos dados." };
+}
+
+/* ---------- Pagamentos ---------- */
+
+export async function marcarEncomendaComoPaga(_prev: EstadoAcao, fd: FormData): Promise<EstadoAcao> {
+  const u = await autorizado("encomendas");
+  if (!u) return SEM_PERMISSAO;
+  const id = inteiro(fd, "id");
+  const metodo = texto(fd, "metodo_pagamento", 40);
+  if (!id) return { ok: false, mensagem: "Encomenda não encontrada." };
+  if (!metodo) return { ok: false, mensagem: "Indique o método de pagamento." };
+  try {
+    const r = await marcarComoPago(id, u.id, metodo);
+    if (!r.ok) return { ok: false, mensagem: r.erro };
+    await auditar(u.id, "encomenda.pago", "encomenda", id, { metodo }, await ipDoPedido());
+  } catch (e) {
+    console.error("[pagamento]", (e as Error).message);
+    return { ok: false, mensagem: ERROS.bd };
+  }
+  refresh();
+  return { ok: true, mensagem: "Encomenda marcada como paga. Valor adicionado ao cálculo mensal do cliente." };
+}
+
+export async function reembolsarEncomenda(_prev: EstadoAcao, fd: FormData): Promise<EstadoAcao> {
+  const u = await autorizado("encomendas");
+  if (!u) return SEM_PERMISSAO;
+  const id = inteiro(fd, "id");
+  const valor = inteiro(fd, "valor");
+  const motivo = textoOuNull(fd, "motivo", 200);
+  if (!id || !valor || valor <= 0) return { ok: false, mensagem: "Indique os dados corretos." };
+  try {
+    const r = await registarReembolso(id, valor * 100, motivo, u.id);
+    if (!r.ok) return { ok: false, mensagem: r.erro };
+    await auditar(u.id, "encomenda.reembolso", "encomenda", id, { valor, motivo }, await ipDoPedido());
+  } catch (e) {
+    console.error("[reembolso]", (e as Error).message);
+    return { ok: false, mensagem: ERROS.bd };
+  }
+  refresh();
+  return { ok: true, mensagem: "Reembolso registado. Valor deduzido do cálculo mensal." };
 }

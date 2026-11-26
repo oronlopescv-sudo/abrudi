@@ -232,3 +232,106 @@ export async function mudarEstado(id: number, novo: EstadoEncomenda, uid: number
     return { ok: true as const, encomenda: { ...atual, estado: novo } };
   });
 }
+
+/** Marca uma encomenda como pago e regista no cálculo mensal. */
+export async function marcarComoPago(id: number, uid: number, metodo_pagamento: string = "dinheiro") {
+  return tx(async (c) => {
+    const e = await q1<{ cliente_id: number | null; total_cve: number; pago_em: Date | null }>(
+      "SELECT cliente_id, total_cve, pago_em FROM encomendas WHERE id = $1 FOR UPDATE",
+      [id],
+      c
+    );
+    if (!e) return { ok: false as const, erro: "A encomenda já não existe." };
+    if (e.pago_em) return { ok: false as const, erro: "Esta encomenda já foi marcada como paga." };
+
+    // Registar pagamento
+    const agora = new Date();
+    await q(
+      "UPDATE encomendas SET estado = $2, pago_em = $3, pago_por = $4, metodo_pagamento = $5, atualizado = now() WHERE id = $1",
+      [id, "pago", agora, uid, metodo_pagamento],
+      c
+    );
+
+    // Atualizar cálculo mensal (se houver cliente associado)
+    if (e.cliente_id) {
+      const mes = new Date(agora.getFullYear(), agora.getMonth(), 1);
+      await q(
+        `INSERT INTO calculo_mensal (cliente_id, mes, total_cve, num_pedidos)
+         VALUES ($1, $2, $3, 1)
+         ON CONFLICT (cliente_id, mes) DO UPDATE
+         SET total_cve = calculo_mensal.total_cve + $3, num_pedidos = calculo_mensal.num_pedidos + 1,
+             atualizado = now()`,
+        [e.cliente_id, mes, e.total_cve],
+        c
+      );
+    }
+
+    // Registar no histórico
+    await q(
+      "INSERT INTO encomenda_historico (encomenda_id, estado_anterior, estado_novo, utilizador_id, nota) VALUES ($1, 'confirmada', 'pago', $2, 'Marcar como pago')",
+      [id, uid],
+      c
+    );
+
+    return { ok: true as const };
+  });
+}
+
+/** Registar reembolso de uma encomenda paga. */
+export async function registarReembolso(id: number, valor_cve: number, motivo: string | null, uid: number) {
+  return tx(async (c) => {
+    const e = await q1<{ cliente_id: number | null; total_cve: number; pago_em: Date | null; estado: string }>(
+      "SELECT cliente_id, total_cve, pago_em, estado FROM encomendas WHERE id = $1 FOR UPDATE",
+      [id],
+      c
+    );
+    if (!e) return { ok: false as const, erro: "A encomenda já não existe." };
+    if (!e.pago_em) return { ok: false as const, erro: "Apenas encomendas pagas podem ser reembolsadas." };
+    if (valor_cve > e.total_cve) return { ok: false as const, erro: "Valor de reembolso não pode exceder o total da encomenda." };
+
+    // Registar reembolso
+    await q(
+      "INSERT INTO reembolsos (encomenda_id, valor_cve, motivo, registado_por) VALUES ($1, $2, $3, $4)",
+      [id, valor_cve, motivo, uid],
+      c
+    );
+
+    // Atualizar cálculo mensal (deduzir o valor reembolsado)
+    if (e.cliente_id) {
+      const mes = new Date(e.pago_em);
+      mes.setDate(1);
+      await q(
+        `UPDATE calculo_mensal SET total_cve = total_cve - $2, atualizado = now()
+         WHERE cliente_id = $1 AND mes = $3`,
+        [e.cliente_id, valor_cve, mes],
+        c
+      );
+    }
+
+    // Se for reembolso total, marcar como reembolsado
+    if (valor_cve === e.total_cve) {
+      await q("UPDATE encomendas SET estado = 'reembolsado' WHERE id = $1", [id], c);
+    }
+
+    return { ok: true as const };
+  });
+}
+
+/** Obter cálculo mensal de um cliente. */
+export async function calculoMensalCliente(clienteId: number, mes: string): Promise<{ total_cve: number; num_pedidos: number }> {
+  const resultado = await q1<{ total_cve: number; num_pedidos: number }>(
+    "SELECT total_cve, num_pedidos FROM calculo_mensal WHERE cliente_id = $1 AND mes = $2::date",
+    [clienteId, `${mes}-01`]
+  );
+  return resultado ?? { total_cve: 0, num_pedidos: 0 };
+}
+
+/** Listar todos os cálculos mensais de um cliente (últimos 12 meses). */
+export async function historicoCálculosCliente(clienteId: number) {
+  return q<{ mes: string; total_cve: number; num_pedidos: number }>(
+    `SELECT to_char(mes, 'YYYY-MM') AS mes, total_cve, num_pedidos
+     FROM calculo_mensal WHERE cliente_id = $1
+     ORDER BY mes DESC LIMIT 12`,
+    [clienteId]
+  );
+}
