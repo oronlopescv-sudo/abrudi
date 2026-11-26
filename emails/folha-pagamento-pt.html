@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Folha de pagamento disponível – ABRUDI</title>
+</head>
+<body style="margin:0;padding:0;background:#F3F5F4;font-family:Arial,Helvetica,sans-serif;color:#1F2933;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F3F5F4;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#FFFFFF;border-radius:8px;overflow:hidden;">
+
+          <!-- Cabeçalho -->
+          <tr>
+            <td align="center" style="background:#208045;padding:24px;">
+              <img src="{{LOGO_URL}}" width="180" alt="ABRUDI – Materiais de Construção" style="display:block;border:0;outline:none;text-decoration:none;max-width:180px;height:auto;">
+            </td>
+          </tr>
+
+          <!-- Corpo -->
+          <tr>
+            <td style="padding:32px 28px 8px 28px;">
+              <h1 style="margin:0 0 16px 0;font-size:22px;line-height:1.3;color:#01532D;">Folha de pagamento disponível</h1>
+              <p style="margin:0 0 16px 0;font-size:16px;line-height:1.5;">Olá {{nome}},</p>
+              <p style="margin:0 0 16px 0;font-size:16px;line-height:1.5;">A sua folha de pagamento de <strong>{{periodo}}</strong> já está disponível no Portal do Funcionário da ABRUDI.</p>
+              <p style="margin:0 0 24px 0;font-size:16px;line-height:1.5;">Por motivos de confidencialidade, o documento não segue anexado a este email. Para o consultar ou descarregar, inicie sessão no portal.</p>
+            </td>
+          </tr>
+
+          <!-- Botão -->
+          <tr>
+            <td align="center" style="padding:0 28px 24px 28px;">
+              <table role="presentation" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="center" style="background:#139F48;border-radius:6px;">
+                    <a href="{{LINK_PORTAL}}" style="display:inline-block;padding:14px 28px;font-size:16px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:6px;">Abrir a minha folha de pagamento</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Detalhes -->
+          <tr>
+            <td style="padding:0 28px 24px 28px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F3F5F4;border-radius:6px;">
+                <tr>
+                  <td style="padding:16px 18px;font-size:14px;line-height:1.6;">
+                    <strong>Período:</strong> {{periodo}}<br>
+                    <strong>Disponibilizada em:</strong> {{data_disponibilizacao}}<br>
+                    <strong>Acesso:</strong> inicie sessão no portal com as suas credenciais
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Aviso de segurança -->
+          <tr>
+            <td style="padding:0 28px 24px 28px;font-size:14px;line-height:1.6;color:#4B5563;">
+              <p style="margin:0 0 12px 0;">Se não reconhece este pedido ou o botão não funcionar, copie esta ligação para o navegador:<br>
+                <a href="{{LINK_PORTAL}}" style="color:#208045;word-break:break-all;">{{LINK_PORTAL}}</a></p>
+              <p style="margin:0;">Se tiver dúvidas sobre a sua folha de pagamento, contacte os Recursos Humanos em {{email_rh}} ou pelo telefone {{telefone_rh}}.</p>
+            </td>
+          </tr>
+
+          <!-- Rodapé -->
+          <tr>
+            <td align="center" style="background:#013720;padding:20px 28px;font-size:12px;line-height:1.6;color:#D1E7DA;">
+              <strong>ABRUDI – Materiais de Construção</strong><br>
+              {{morada_empresa}}<br>
+              Esta mensagem foi enviada automaticamente. Por favor, não responda a este email.<br>
+              Este email contém informação pessoal de carácter confidencial destinada apenas ao destinatário. Se recebeu esta mensagem por engano, elimine-a e informe os Recursos Humanos.
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
