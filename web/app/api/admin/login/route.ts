@@ -32,18 +32,19 @@ export async function POST(req: Request) {
 
   const util = await utilizadorPorEmail(email);
 
-  // Bootstrap: primeira entrada cria o admin de serviço (senha do env).
+  // Bootstrap: primeira entrada cria a conta do admin (senha do env; email
+  // é o próprio que entra na primeira vez).
   if (!util && senha === (process.env.ADMIN_SENHA || "") && process.env.ADMIN_SENHA) {
     const total = await totalUtilizadores();
     if (total === 0) {
       const r = await criarUtilizador({
         nome: "Administrador",
-        email: "admin@abrudi.pt",
+        email: email,
         papel: "admin",
         senhaHash: hashSenha(senha),
       });
       if (!r.ok) return NextResponse.json({ ok: false, error: r.erro }, { status: 503 });
-      const novo = await utilizadorPorEmail("admin@abrudi.pt");
+      const novo = await utilizadorPorEmail(email);
       if (!novo) return NextResponse.json({ ok: false, error: "bd" }, { status: 503 });
       const sess: Sessao = {
         uid: novo.id,
